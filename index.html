@@ -2738,8 +2738,24 @@ if(!HEADLESS){
       '.fb-share-note{min-height:1.2em;margin-top:6px;font-size:12px;opacity:.75}';
     (document.head || document.documentElement).appendChild(css);
 
-    var box = null, last = '';
-    function remove(){ if(box && box.parentNode) box.parentNode.removeChild(box); box = null; last = ''; }
+    var box = null, again = null, last = '', mine = false;
+    function remove(){ if(box && box.parentNode) box.parentNode.removeChild(box); if(again && again.parentNode) again.parentNode.removeChild(again); box = again = null; last = ''; }
+    /* ANOTHER PUZZLE (22 Dec 2026): the ending has just shown today's answers and "retry" deals that same puzzle, so a player who wants
+       more had nothing new to play. This starts a practice puzzle, beside retry. Today's result is already kept; the next visit
+       opens on today's again (nothing is stored). RAREBOT carries its own button (fb-keep-btn). */
+    /* a ranked entry is always today's puzzle: leaving for the Paid side ends the practice this button began */
+    document.addEventListener('click', function(ev){
+      var t = ev.target && ev.target.closest && ev.target.closest('#modePaid');
+      if(t && mine){ mine = false; try{ window.FB_SEED.practice(false); }catch(e){} }
+    }, true);
+    function more(){
+      var retry = document.getElementById('retryBtn');
+      if(!retry || document.getElementById('fb-keep-btn') || !window.FB_SEED.usesRandom()) return;
+      again = document.createElement('button'); again.type = 'button'; again.id = 'fbAgainBtn'; again.className = 'btn';
+      again.style.cssText = 'min-height:44px;margin:12px 4px 0;background:#f2a03d;color:#1b1530'; again.textContent = 'Play a new puzzle';
+      again.addEventListener('click', function(ev){ try{ ev.stopPropagation(); }catch(e){} window.FB_SEED.practice(true); mine = true; remove(); retry.click(); });
+      retry.insertAdjacentElement('afterend', again);
+    }
     function render(c){
       var t3 = set(), key = c.full + '|' + t3.n + t3.next;
       if(box && last === key) return;
@@ -2769,7 +2785,7 @@ if(!HEADLESS){
         act.addEventListener('click', function(ev){ try{ ev.stopPropagation(); }catch(e){} go(t3, note); });
       } else { act.href = 'https://' + t3.next + '.finnstergram.com/?from=site-three'; act.textContent = 'Next: ' + t3.next.toUpperCase(); }
       box.appendChild(act);
-      card.appendChild(box);
+      card.appendChild(box); more();
       last = key;
     }
     function copy(c, note){
@@ -3503,7 +3519,12 @@ var FB_FAMILY_CODEC = (function(){
   if (rules && window.MutationObserver) {
     watch = new MutationObserver(function () { closeBootRules(); });
     watch.observe(rules, { attributes: true, attributeFilter: ['class'] });
-    setTimeout(function () { if (watch) { watch.disconnect(); watch = null; } }, 1500);
+    var unwatch = function () { if (watch) { watch.disconnect(); watch = null; } };
+    setTimeout(unwatch, 1500);
+    /* a player who presses the info button inside that 1.5 s asked for the card: it stays open (22 Dec 2026, newcomer.js:
+       on 6 of 12 games "How to play" did nothing when pressed straight away) */
+    var ask = document.getElementById('infoBtn');
+    if (ask && ask.addEventListener) ask.addEventListener('click', unwatch, true);
   }
 
   /* 1b. a START CARD at boot (2026-11-22 first-minute sweep: Bot Merge's 60-word "Tap to start" card and Mr Bot's

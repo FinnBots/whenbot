@@ -2564,6 +2564,222 @@ if(!HEADLESS){
   }catch(e){ /* an ending screen must never break a game */ }
 })();
 </script>
+<script id="fb-share-result" data-fb-title="WHENBOT" data-fb-play="https://whenbot.finnstergram.com/">
+/* ==========================================================================
+   FinnBots SHARE-YOUR-RESULT LAYER — the daily run, told to a friend.
+   Founder, 2026-11-23: "1 - 3 approved" then "all The six approaches are
+   approved" (brief: factory/growth/briefs/share-your-result.md).
+
+   SOURCE OF TRUTH. Injected by apply-share-result.js as
+   <script id="fb-share-result" data-fb-title="..."> just after the outro
+   layer, so the engine, the seed layer and the ending screen all exist when it
+   binds. Never hand-edit a game's copy: edit this file and re-run.
+
+   WHAT IT DOES. When a DAILY run ends (today's seed, not practice, not a paid
+   entry's private run), the ending screen gains one quiet panel: a short,
+   spoiler-free card and one button. The button opens the device's own share
+   sheet (navigator.share); where there is none it copies the card
+   (navigator.clipboard). That is all.
+
+   WHAT IT NEVER DOES (the children rule, MONETISATION-BRIEF.md):
+     - no urgency, no streak, nothing random, nothing paid, no wallet;
+     - nothing is sent by us — the player's own device shares, or nothing does;
+     - never the answer. The card's words come from the ENGINE's own
+       shareResult(state), which returns counts and colours only; the gate
+       (verify-share-result.js) plays a real run and fails a card holding any
+       of the run's secrets or any word outside a small vocabulary.
+
+   THE ONE PER-GAME PIECE, and why it lives in the engine. Only the engine knows
+   which parts of its run are safe to tell (BOTWORD: how many words, in how many
+   guesses — never the words). So each game opts in by exporting
+       shareResult(s) -> { lines: [ '4 of 10 words · 1,800 points', '🟨🟨🟨🟨🟥⬜…' ] }
+       shareSecrets(s) -> [ 'abide', 'stone', … ]   (what must never appear)
+   on its <GameId>Engine (and in its HEADLESS exports). A game without
+   shareResult gets no panel: this layer stays dark rather than guess.
+
+   THE LINK carries the play counter's per-post tag, share-<game>, so the
+   review can count players who arrive from a shared result. The analytics
+   layer removes the tag from the address bar on arrival, so a shared link is
+   never passed on with someone else's tag.
+   ========================================================================== */
+(function(){
+  try{
+    var $ = function(id){ return document.getElementById(id); };
+    var overlay = $('overOverlay'), card = $('overCard');
+    /* HARD dependencies (check-layers.js reads this guard). */
+    if(!overlay || !card) return;
+
+    var ME = document.getElementById('fb-share-result');
+    var TITLE = (ME && ME.getAttribute('data-fb-title')) || '';
+    /* the shared link opens the GAME, straight into today's puzzle (Founder-approved CW-1124-1, 24 Nov: a share link that lands
+       on a card page loses the first-time player) — the play URL comes from games.json via apply-share-result.js */
+    var PLAY = (ME && ME.getAttribute('data-fb-play')) || '';
+
+    function engine(){
+      for(var k in window){
+        if(!/Engine$/.test(k)) continue;
+        try{ var o = window[k]; if(o && typeof o.state === 'function' && typeof o.shareResult === 'function') return o; }catch(e){}
+      }
+      return null;
+    }
+    /* the game's canonical page (apply-share.js writes it): finnstergram.com/games/<name>/ */
+    function pageUrl(){
+      var l = document.querySelector('link[rel="canonical"]');
+      var u = (l && l.getAttribute('href')) || '';
+      if(!/^https:\/\/finnstergram\.com\/games\/[a-z0-9-]+\/$/.test(u)) return '';
+      return u;
+    }
+    /* the counter's per-post id: 2-10 of a-z/0-9 (analytics POST_TAG) */
+    function tagFor(u){
+      var seg = (/\/games\/([a-z0-9-]+)\/$/.exec(u) || [])[1] || '';
+      var id = seg.replace(/[^a-z0-9]/g, '').slice(0, 10);
+      return id.length >= 2 ? 'share-' + id : '';
+    }
+    function daily(){
+      var F = window.FB_SEED;
+      return !!(F && F.daily && !F.inPaid);
+    }
+    function ended(st){ return !!st && (st.phase === 'dead' || st.phase === 'won'); }
+    function shown(){
+      if(overlay.hidden) return false;
+      if(overlay.classList && overlay.classList.contains('hidden')) return false;
+      if(overlay.classList && overlay.classList.contains('show')) return true;
+      return !!(overlay.style && overlay.style.display && overlay.style.display !== 'none');
+    }
+
+    /* the card: what the player will share. null = no panel. */
+    function build(){
+      if(!TITLE || !shown() || !daily()) return null;
+      var e = engine(); if(!e) return null;
+      var st = e.state(); if(!ended(st)) return null;
+      var r = e.shareResult(st);
+      if(!r || !r.lines || !r.lines.length) return null;
+      var tag = tagFor(pageUrl());
+      if(!tag || !/^https:\/\/[a-z0-9-]+\.finnstergram\.com\/$/.test(PLAY)) return null;
+      var F = window.FB_SEED;
+      var head = 'FinnBots ' + TITLE + ' · ' + F.dayKey();
+      var link = PLAY + '?from=' + tag;
+      var body = [head].concat(r.lines.map(String));
+      keep(r.lines.filter(function(l){ return / points$/.test(l); })[0] || r.lines[0]);   /* the score line (TONBOT's first line is its category) */
+      return { head: head, lines: r.lines.map(String), link: link, text: body.join('\n'), full: body.join('\n') + '\n' + link };
+    }
+
+    /* TODAY'S THREE (22 Dec 2026, lever "players who come back"): one daily puzzle from each group, picked by UTC day exactly as
+       site.js picks them. When a daily run ends, its first result line is kept in ONE cookie on .finnstergram.com, for today only,
+       so the three games and the site can say "2 of 3 done", point to the next one and offer one card for all three.
+       Nothing is sent to us; no streak, nothing lost for a missed day. apply-layout.py reads the next line: it is the one list. */
+    var THREE = 'botword,groupbot,rarebot|tonbot,flagbot,globot,whenbot|sumbot,sortbot,golfbot';
+    var mem = {}, ME_ID = (/^https:\/\/([a-z0-9-]+)\./.exec(PLAY) || [])[1] || '';
+    function todays(){
+      var D = Math.floor(Date.parse(window.FB_SEED.dayKey() + 'T00:00:00Z') / 864e5);
+      return THREE.split('|').map(function(g, i){ var a = g.split(','); return a[(D + (i ? Math.floor(D / (2 * i + 1)) : 0)) % a.length]; });
+    }
+    function book(){
+      var out = {}, day = window.FB_SEED.dayKey(), k;
+      try{ var m = /(?:^|;\s*)fb-day=([^;]*)/.exec(document.cookie || ''), j = m && JSON.parse(decodeURIComponent(m[1])); if(j && j.d === day && j.r) out = j.r; }catch(e){}
+      for(k in mem) if(mem[k].d === day) out[k] = mem[k].l;
+      return out;
+    }
+    function keep(line){
+      if(!ME_ID || THREE.split(/[|,]/).indexOf(ME_ID) < 0) return;
+      var day = window.FB_SEED.dayKey(), b = book(); line = String(line).slice(0, 60);
+      if(b[ME_ID] === line) return;
+      mem[ME_ID] = { d: day, l: line }; b[ME_ID] = line;
+      try{
+        var left = Math.max(60, Math.floor((Date.parse(day + 'T00:00:00Z') + 864e5 - Date.now()) / 1000));
+        document.cookie = 'fb-day=' + encodeURIComponent(JSON.stringify({ d: day, r: b })) + '; Path=/; Max-Age=' + left + '; SameSite=Lax' +
+          (/(^|\.)finnstergram\.com$/.test(location.hostname) ? '; Domain=finnstergram.com' : '') + (location.protocol === 'https:' ? '; Secure' : '');
+      }catch(e){}
+    }
+    function set(){
+      var b = book(), ids = todays(), done = ids.filter(function(id){ return typeof b[id] === 'string'; });
+      var next = ids.filter(function(id){ return done.indexOf(id) < 0 && id !== ME_ID; })[0] || '';
+      var text = "FinnBots Today's three · " + window.FB_SEED.dayKey() + '\n' + ids.map(function(id){ return id.toUpperCase() + ' · ' + b[id]; }).join('\n');
+      var link = 'https://finnstergram.com/daily-puzzle-games/?from=share-three';
+      return { n: done.length, next: next, all: done.length === 3, text: text, link: link, full: text + '\n' + link };
+    }
+
+    var css = document.createElement('style');
+    css.id = 'fb-share-css';
+    css.textContent =
+      '.fb-share{margin:14px auto 0;max-width:340px;text-align:center}' +
+      /* mid-grey tints and currentColor: legible on the cream card AND in night mode */
+      '.fb-share-card{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(127,127,127,.10);' +
+      'border:1px solid rgba(127,127,127,.35);color:inherit;text-align:left;white-space:pre-wrap;word-break:break-word;' +
+      'font:600 13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}' +
+      '.fb-share-btn{appearance:none;cursor:pointer;border:2px solid currentColor;background:transparent;color:inherit;' +
+      'border-radius:999px;padding:10px 18px;min-height:44px;font:inherit;font-weight:800;letter-spacing:.03em}' +
+      'a.fb-share-btn{display:inline-block;text-decoration:none;line-height:20px;box-sizing:border-box}.fb-three{margin:14px 0 8px;font-weight:800}' +
+      '.fb-share-btn:focus-visible{outline:2px solid #3a6ff7;outline-offset:2px}' +
+      '.fb-share-note{min-height:1.2em;margin-top:6px;font-size:12px;opacity:.75}';
+    (document.head || document.documentElement).appendChild(css);
+
+    var box = null, last = '';
+    function remove(){ if(box && box.parentNode) box.parentNode.removeChild(box); box = null; last = ''; }
+    function render(c){
+      var t3 = set(), key = c.full + '|' + t3.n + t3.next;
+      if(box && last === key) return;
+      remove();
+      box = document.createElement('div');
+      box.className = 'fb-share'; box.id = 'fbShare';
+      var pre = document.createElement('pre');
+      pre.className = 'fb-share-card'; pre.id = 'fbShareCard';
+      pre.textContent = c.text;
+      var canShare = !!(navigator.share);
+      var btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'fb-share-btn'; btn.id = 'fbShareBtn';
+      btn.textContent = canShare ? 'Share your result' : 'Copy your result';
+      var note = document.createElement('div');
+      note.className = 'fb-share-note'; note.id = 'fbShareNote'; note.setAttribute('aria-live', 'polite');
+      btn.addEventListener('click', function(ev){
+        try{ ev.stopPropagation(); }catch(e){}
+        go(c, note);
+      });
+      box.appendChild(pre); box.appendChild(btn); box.appendChild(note);
+      var line = document.createElement('div'); line.className = 'fb-three'; line.id = 'fbThree';
+      line.textContent = t3.all ? "Today's three: all done!" : "Today's three: " + t3.n + ' of 3 done';
+      box.appendChild(line);
+      var act = document.createElement(t3.all ? 'button' : 'a'); act.className = 'fb-share-btn'; act.id = 'fbThreeBtn';
+      if(t3.all){
+        act.type = 'button'; act.textContent = canShare ? 'Share all three' : 'Copy all three';
+        act.addEventListener('click', function(ev){ try{ ev.stopPropagation(); }catch(e){} go(t3, note); });
+      } else { act.href = 'https://' + t3.next + '.finnstergram.com/?from=site-three'; act.textContent = 'Next: ' + t3.next.toUpperCase(); }
+      box.appendChild(act);
+      card.appendChild(box);
+      last = key;
+    }
+    function copy(c, note){
+      try{
+        if(navigator.clipboard && navigator.clipboard.writeText){
+          navigator.clipboard.writeText(c.full).then(function(){ note.textContent = 'Copied. Paste it anywhere.'; },
+                                                     function(){ note.textContent = 'Could not copy on this device.'; });
+          return;
+        }
+      }catch(e){}
+      note.textContent = 'Could not copy on this device.';
+    }
+    function go(c, note){
+      if(navigator.share){
+        try{
+          var p = navigator.share({ title: 'FinnBots ' + TITLE, text: c.text, url: c.link });
+          if(p && p.then) p.then(function(){}, function(err){ if(!err || err.name !== 'AbortError') copy(c, note); });
+          return;
+        }catch(e){}
+      }
+      copy(c, note);
+    }
+
+    function tick(){
+      try{ var c = build(); if(c) render(c); else if(box) remove(); }catch(e){ remove(); }
+    }
+    if(typeof MutationObserver === 'function'){
+      try{ new MutationObserver(function(){ setTimeout(tick, 0); }).observe(overlay, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] }); }catch(e){}
+    }
+    setInterval(tick, 700);
+    tick();
+  }catch(e){}
+})();
+</script>
 <script id="fb-family">
 /* ==========================================================================
    FinnBots FAMILY CODEC — the one on-device play record, read and written.

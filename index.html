@@ -2668,7 +2668,7 @@ if(!HEADLESS){
        site.js picks them. When a daily run ends, its first result line is kept in ONE cookie on .finnstergram.com, for today only,
        so the three games and the site can say "2 of 3 done", point to the next one and offer one card for all three.
        Nothing is sent to us; no streak, nothing lost for a missed day. apply-layout.py reads the next line: it is the one list. */
-    var THREE = 'botword,groupbot,rarebot|tonbot,flagbot,globot,whenbot|sumbot,sortbot,golfbot';
+    var THREE = 'botword,groupbot,rarebot,betweenbot|tonbot,flagbot,globot,whenbot|sumbot,sortbot,golfbot';
     var mem = {}, ME_ID = (/^https:\/\/([a-z0-9-]+)\./.exec(PLAY) || [])[1] || '';
     function todays(){
       var D = Math.floor(Date.parse(window.FB_SEED.dayKey() + 'T00:00:00Z') / 864e5);
